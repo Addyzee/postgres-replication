@@ -1,0 +1,76 @@
+services:
+  primary:
+    image: postgres:17
+    container_name: pg-primary
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: saasdb
+    volumes:
+      - primary-data:/var/lib/postgresql/data
+      - ./postgres/primary/postgresql.conf:/etc/postgresql/postgresql.conf
+      - ./postgres/primary/pg_hba.conf:/etc/postgresql/pg_hba.conf
+      - ./postgres/primary/init.sql:/docker-entrypoint-initdb.d/init.sql
+    command: >
+      postgres -c config_file=/etc/postgresql/postgresql.conf
+
+  replica1:
+    image: postgres:17
+    container_name: pg-replica-1
+    ports:
+      - "5433:5432"
+    depends_on:
+      - primary
+    environment:
+      PRIMARY_HOST: primary
+      PRIMARY_PORT: 5432
+      REPL_USER: replicator
+      REPL_PASSWORD: replicator_password
+    volumes:
+      - replica1-data:/var/lib/postgresql/data
+      - ./postgres/replica/postgresql.conf:/etc/postgresql/postgresql.conf
+      - ./postgres/replica/replica-entrypoint.sh:/usr/local/bin/replica-entrypoint.sh
+    entrypoint: ["/usr/local/bin/replica-entrypoint.sh"]
+
+
+  replica2:
+    image: postgres:17
+    container_name: pg-replica-2
+    ports:
+      - "5434:5432"
+    depends_on:
+      - primary
+    environment:
+      PRIMARY_HOST: primary
+      PRIMARY_PORT: 5432
+      REPL_USER: replicator
+      REPL_PASSWORD: replicator_password
+    volumes:
+      - replica2-data:/var/lib/postgresql/data
+      - ./postgres/replica/postgresql.conf:/etc/postgresql/postgresql.conf
+      - ./postgres/replica/replica-entrypoint.sh:/usr/local/bin/replica-entrypoint.sh
+    entrypoint: ["/usr/local/bin/replica-entrypoint.sh"]
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: replication-api
+    ports:
+      - "8000:8000"
+    depends_on:
+      - primary
+      - replica1
+      - replica2
+    environment:
+      API_PRIMARY_HOST: primary
+      API_REPLICA1_HOST: replica1
+      API_REPLICA2_HOST: replica2
+    restart: unless-stopped
+
+volumes:
+  primary-data:
+  replica1-data:
+  replica2-data:
